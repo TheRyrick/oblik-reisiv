@@ -490,9 +490,26 @@ const near = (a, b) => Math.abs(a - b) < 0.02;
       const f = document.querySelector('#tripForm [name="cash"]'); f.value = '20000'; f.dispatchEvent(new Event('input', { bubbles: true }));
       await new Promise((r) => setTimeout(r, 100));
       out.calc = !document.querySelector('#preview .preview-empty') && /Ваш прибуток/.test(document.querySelector('#preview').textContent);
+      // Аванс водію: блок «Водію за рейс», прибуток не змінюється
+      const profit = () => document.querySelector('#preview .text-2xl').textContent;
+      out.p0 = profit();
+      out.due0 = /Доплатити водію/.test(document.querySelector('#preview').textContent);
+      const a = document.querySelector('#tripForm [name="driverAdvance"]'); a.value = '99999'; a.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 100));
+      const box = document.querySelector('#preview .driver-due');
+      out.adv = !!box && /Аванс/.test(box.textContent) && /Водій винен вам/.test(box.textContent);
+      out.p1 = profit();
+      a.value = '';
       document.querySelector('#tripModal .modal-backdrop').click();
       return out;`);
     check('форма рейсу: без сум — підказка, з сумою — розрахунок', pv.hint && pv.calc, pv);
+    check('форма рейсу: аванс водію віднімається від ЗП, прибуток той самий', pv.due0 && pv.adv && pv.p0 === pv.p1, pv);
+    await go('#trips');
+    await ev(`document.querySelector('[data-edit="t1"]').click()`); await sleep(300);
+    await ev(`const a = document.querySelector('#tripForm [name="driverAdvance"]'); a.value = '5000'; a.dispatchEvent(new Event('input', { bubbles: true }));`); await sleep(150);
+    await ev(`document.querySelector('#preview .driver-due').scrollIntoView({ block: 'center' })`); await shot('07d-form-advance');
+    await ev(`document.querySelector('#tripForm [name="driverAdvance"]').scrollIntoView({ block: 'center' })`); await shot('07e-form-advance-field');
+    await ev(`document.querySelector('#tripModal .modal-backdrop').click()`); await sleep(300);
     await sleep(300);
 
     // ===== Аналітика: калькулятор «Чи брати вантаж?», міста, рейси =====

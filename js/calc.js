@@ -109,6 +109,9 @@
     const pricePerKm = km > 0 ? freight / km : 0;
     const profitPerKm = km > 0 ? netProfit / km : 0;
     const totalExpenses = fuelCost + tax + perDiem + sto + other + repair + driverPay + logistPay;
+    // Аванс водію за цей рейс — уже видані гроші: на прибуток не впливає, лише зменшує, скільки доплатити водію
+    const driverAdvance = Math.max(0, num(t.driverAdvance));
+    const driverDue = driverPay + perDiem - driverAdvance;
 
     return {
       km, days, fuelLiters, fuelPrice, fuelPriceActual, fuelPer100,
@@ -133,6 +136,8 @@
       pool: round2(pool),
       carOwnerShare: round2(carOwnerShare),
       totalExpenses: round2(totalExpenses),
+      driverAdvance: round2(driverAdvance),
+      driverDue: round2(driverDue),
       pricePerKm: round2(pricePerKm),
       profitPerKm: round2(profitPerKm),
       rates: { perDiem: perDiemRate, taxRate, driverRate, partnerRate, stoRate, logistRate, mgmtShare },
@@ -231,7 +236,7 @@
     const map = new Map();
     const get = (key, name) => {
       if (!key) return null;
-      if (!map.has(key)) map.set(key, { key, name: cleanName(name) || '—', trips: [], payouts: [], accrued: 0, paid: 0, balance: 0, months: [], _m: new Map() });
+      if (!map.has(key)) map.set(key, { key, name: cleanName(name) || '—', trips: [], payouts: [], accrued: 0, advance: 0, paid: 0, balance: 0, months: [], _m: new Map() });
       const o = map.get(key);
       if ((!o.name || o.name === '—') && cleanName(name)) o.name = cleanName(name);
       return o;
@@ -243,8 +248,11 @@
       const o = get(party.key, party.name);
       if (!o) continue;
       const amount = cfg.amountOf(c);
-      o.trips.push({ t, c, amount });
+      // Аванс, виданий за цей рейс (лише водіям) — уже виплачено
+      const advance = cfg.advanceOf ? cfg.advanceOf(c) : 0;
+      o.trips.push({ t, c, amount, advance });
       o.accrued += amount;
+      o.advance += advance;
       const m = tripMonth(t);
       if (!o._m.has(m)) {
         const row = { month: m, count: 0, freight: 0, amount: 0 };
@@ -268,7 +276,8 @@
       delete o._m;
       o.accrued = round2(o.accrued);
       o.paid = round2(o.paid);
-      o.balance = round2(o.accrued - o.paid);
+      o.advance = round2(o.advance);
+      o.balance = round2(o.accrued - o.advance - o.paid);
       o.months.sort((a, b) => b.month.localeCompare(a.month));
       for (const r of o.months) for (const k of Object.keys(r)) if (typeof r[k] === 'number' && k !== 'count') r[k] = round2(r[k]);
       o.payouts.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.createdAt || 0) - (a.createdAt || 0));
@@ -276,7 +285,7 @@
       o.last = o.payouts[0] || null;
       // Нараховано за рейси після останнього розрахунку (за датою кінця рейсу)
       const after = o.trips.filter(({ t }) => !o.last || tripDate(t) > String(o.last.date || ''));
-      o.sinceLast = round2(after.reduce((a, x) => a + x.amount, 0));
+      o.sinceLast = round2(after.reduce((a, x) => a + x.amount - x.advance, 0));
       o.sinceCount = after.length;
     }
     return out.sort((a, b) => a.name.localeCompare(b.name, 'uk'));
@@ -305,13 +314,14 @@
     });
   }
 
-  /** Водії: ЗП + добові з кожного рейсу. */
+  /** Водії: ЗП + добові з кожного рейсу; аванси за рейс уже вважаються виплаченими. */
   function driverLedger(trips, payouts, rates) {
     return ledger(trips, payouts, rates, {
       kind: 'driver',
       partyOf: (t) => { const key = driverKeyOf(t); return key ? { key, name: t.driverName } : null; },
       amountOf: (c) => c.driverPay + c.perDiem,
-      monthFields: (c) => ({ pay: c.driverPay, perDiem: c.perDiem }),
+      advanceOf: (c) => c.driverAdvance,
+      monthFields: (c) => ({ pay: c.driverPay, perDiem: c.perDiem, advance: c.driverAdvance }),
     });
   }
 

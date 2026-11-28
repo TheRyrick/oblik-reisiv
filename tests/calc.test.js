@@ -531,3 +531,38 @@ test('марки авто: розпізнаємо за маркою і моде�
   // Значки — лише безпечні SVG-шляхи (без тегів і лапок)
   for (const b of Object.values(Brands.LIST)) if (b.d) assert.match(b.d, /^[MmZzLlHhVvCcSsQqTtAaEe0-9.,\s-]+$/);
 });
+
+test('аванс водію за рейс: прибуток не змінюється, доплатити = ЗП + добові − аванс', () => {
+  const c0 = C.calcTrip(trip());
+  const c = C.calcTrip(trip({ driverAdvance: 5000 }));
+  assert.equal(c.driverAdvance, 5000);
+  assert.equal(c.netProfit, c0.netProfit, 'аванс — не витрата');
+  assert.equal(c.driverPay, c0.driverPay);
+  near(c.driverDue, c.driverPay + c.perDiem - 5000);
+  near(c0.driverDue, c0.driverPay + c0.perDiem);
+  // Аванс більший за ЗП — водій винен (мінус)
+  const big = C.calcTrip(trip({ driverAdvance: 50000 }));
+  assert.ok(big.driverDue < 0);
+  // Сміття / мінус — не аванс
+  assert.equal(C.calcTrip(trip({ driverAdvance: -300 })).driverAdvance, 0);
+  assert.equal(C.calcTrip(trip({ driverAdvance: 'abc' })).driverAdvance, 0);
+});
+
+test('аванс у розрахунках з водієм: віднімається від боргу і від «нового після розрахунку»', () => {
+  const trips = [
+    trip({ driverId: 'd1', driverName: 'Коваленко Олег', driverAdvance: 3000 }),
+    trip({ driverId: 'd1', driverName: 'Коваленко Олег', startDate: '2026-11-01', endDate: '2026-11-02', driverAdvance: 2000 }),
+  ];
+  const pays = [{ id: 'x', kind: 'driver', party: 'd1', date: '2026-10-20', amount: 1000 }];
+  const d = C.driverLedger(trips, pays)[0];
+  const c1 = C.calcTrip(trips[0]);
+  const c2 = C.calcTrip(trips[1]);
+  near(d.accrued, c1.driverPay + c1.perDiem + c2.driverPay + c2.perDiem);
+  assert.equal(d.advance, 5000);
+  assert.equal(d.paid, 1000, 'аванси не змішуються з записами розрахунків');
+  near(d.balance, d.accrued - 5000 - 1000);
+  near(d.sinceLast, c2.driverPay + c2.perDiem - 2000, 'нове після 20.10 — лише листопадовий рейс мінус його аванс');
+  assert.equal(d.months.find((r) => r.month === '2026-11').advance, 2000);
+  // Інші сторони аванс не бачать
+  assert.equal(C.partnerLedger(trips, [], {}, 'К')[0].advance, 0);
+});

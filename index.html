@@ -514,8 +514,10 @@
               <div class="grid gap-3 sm:grid-cols-2">
                 <label class="field"><span><i data-lucide="wrench" class="inline h-3.5 w-3.5 text-cyan-400"></i> Витрати на ремонт, грн</span><input name="repairExpenses" type="number" inputmode="decimal" step="any" min="0" class="input" placeholder="0" /></label>
                 <label class="field"><span>Інші витрати, грн <em class="not-italic text-slate-500">(дороги, стоянки)</em></span><input name="otherExpenses" type="number" inputmode="decimal" step="any" min="0" class="input" placeholder="0" /></label>
+                <label class="field sm:col-span-2"><span><i data-lucide="hand-coins" class="inline h-3.5 w-3.5 text-amber-400"></i> Аванс водію за цей рейс, грн <em class="not-italic text-slate-500">(уже видали)</em></span><input name="driverAdvance" type="number" inputmode="decimal" step="any" min="0" class="input" placeholder="0" /></label>
                 <label class="field sm:col-span-2"><span>Нотатка</span><input name="note" type="text" class="input" placeholder="Клієнт, вантаж…" maxlength="200" /></label>
               </div>
+              <p class="mt-2 text-xs text-slate-500">Аванс не змінює прибуток — він лише віднімається від ЗП і добових водія. Справа видно, скільки ще доплатити.</p>
               <details class="mt-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
                 <summary class="cursor-pointer select-none text-xs font-medium text-slate-400">Ставки для цього рейсу</summary>
                 <div class="mt-3 grid gap-3 sm:grid-cols-2">

@@ -904,9 +904,9 @@
     drivers: {
       kind: 'driver', title: 'Водії', icon: 'user-round', color: 'bg-amber-500/15 text-amber-300',
       oweYou: 'Водій винен вам', youOwe: 'Ви винні водію', paidOut: 'виплачено водію', paidIn: 'водій повернув', returnLbl: 'Водій повернув мені', payLbl: 'Я виплатив водію',
-      what: 'ЗП + добові з кожного рейсу. Аванси й добові наперед — записуйте як виплату.',
+      what: 'ЗП + добові з кожного рейсу. Аванс за рейс вписуйте в самому рейсі — він одразу віднімається.',
       empty: ['Водіям ще нічого не нараховано', 'Додайте рейс з водієм — сайт порахує його ЗП і добові.', 'add', 'Новий рейс', 'plus'],
-      cols: [['ЗП', 'pay', 'text-amber-300'], ['Добові', 'perDiem', 'text-violet-300'], ['Разом', 'amount', 'strong']],
+      cols: [['ЗП', 'pay', 'text-amber-300'], ['Добові', 'perDiem', 'text-violet-300'], ['Разом', 'amount', 'strong'], ['Аванси', 'advance', 'text-orange-300']],
     },
     // Замовники — окремий вид: борги за рейсами («чекаємо оплату»), без записів виплат
     customers: { title: 'Замовники', icon: 'building-2' },
@@ -998,7 +998,16 @@
           <td class="num py-2 pr-3 text-right">${uah(r.freight)}</td>
           ${S.cols.map(([, f, cls]) => `<td class="num py-2 pr-3 text-right ${cls === 'strong' ? 'font-semibold ' + (r[f] < 0 ? 'text-loss' : 'text-white') : cls || ''}">${uah(r[f] || 0)}</td>`).join('')}
         </tr>`).join('');
-      const pays = o.payouts.length ? o.payouts.map((p) => {
+      // Аванси за рейси — у тій самій історії (видаляються/змінюються в самому рейсі)
+      const advRows = (o.trips || []).filter((x) => x.advance > 0).map(({ t, advance }) => `<li class="pay-row">
+            <span class="pay-ic is-out"><i data-lucide="hand-coins" class="h-4 w-4"></i></span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm text-white">${fmtDate(t.startDate)} · аванс за рейс</span>
+              ${t.route ? `<span class="block truncate text-xs text-slate-500">${escapeHtml(t.route)}</span>` : ''}
+            </span>
+            <span class="num shrink-0 font-semibold text-white">${uah(advance)}</span>
+          </li>`).join('');
+      const pays = advRows + (o.payouts.length ? o.payouts.map((p) => {
         const out = num(p.amount) >= 0;
         return `<li class="pay-row">
             <span class="pay-ic ${out ? 'is-out' : 'is-in'}"><i data-lucide="${out ? 'arrow-up-right' : 'arrow-down-left'}" class="h-4 w-4"></i></span>
@@ -1009,7 +1018,7 @@
             <span class="num shrink-0 font-semibold ${out ? 'text-white' : 'text-profit'}">${out ? '' : '+ '}${uah(Math.abs(num(p.amount)))}</span>
             <button type="button" class="icon-btn danger" data-del-payout="${escapeHtml(p.id)}" title="Видалити запис" aria-label="Видалити запис"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
           </li>`;
-      }).join('') : '<li class="py-3 text-sm text-slate-500">Ще не розраховувались</li>';
+      }).join('') : advRows ? '' : '<li class="py-3 text-sm text-slate-500">Ще не розраховувались</li>');
 
       return `
       <article class="card owner-card">
@@ -1030,7 +1039,7 @@
 
         <dl class="owner-stats">
           <div><dt>Нараховано за весь час</dt><dd class="num">${uah(o.accrued)}</dd><small>${o.trips.length} ${plural(o.trips.length, 'рейс', 'рейси', 'рейсів')}</small></div>
-          <div><dt>Виплачено</dt><dd class="num">${uah(o.paid)}</dd><small>${o.payouts.length} ${plural(o.payouts.length, 'запис', 'записи', 'записів')}</small></div>
+          <div><dt>Виплачено</dt><dd class="num">${uah(o.paid + (o.advance || 0))}</dd><small>${o.advance ? `у т.ч. аванси ${uah(o.advance)} · ` : ''}${o.payouts.length} ${plural(o.payouts.length, 'запис', 'записи', 'записів')}</small></div>
           <div><dt>${o.last ? 'Після розрахунку ' + fmtDate(o.last.date) : 'Ще не розраховувались'}</dt><dd class="num">${uah(o.sinceLast)}</dd><small>нараховано за ${o.sinceCount} ${plural(o.sinceCount, 'рейс', 'рейси', 'рейсів')}</small></div>
         </dl>
 
@@ -1052,7 +1061,7 @@
             </table>
           </div>
         </details>
-        <details class="owner-more mt-2" ${o.payouts.length ? 'open' : ''}>
+        <details class="owner-more mt-2" ${o.payouts.length || o.advance ? 'open' : ''}>
           <summary><i data-lucide="history" class="h-4 w-4"></i>Історія розрахунків<i data-lucide="chevron-down" class="ml-auto h-4 w-4 caret"></i></summary>
           <ul class="mt-2 divide-y divide-white/5">${pays}</ul>
         </details>
@@ -1081,7 +1090,7 @@
       <div class="rounded-xl border border-white/5 bg-white/[0.03] p-3">
         <div class="text-xs text-slate-400">${b.title} зараз</div>
         <div class="num text-2xl font-extrabold ${b.cls}">${b.value}</div>
-        <div class="text-xs text-slate-500">нараховано ${uah(o.accrued)} · виплачено ${uah(o.paid)}</div>
+        <div class="text-xs text-slate-500">нараховано ${uah(o.accrued)}${o.advance ? ` · аванси ${uah(o.advance)}` : ''} · виплачено ${uah(o.paid)}</div>
       </div>`;
     const quick = [];
     if (o.balance > 0.5) quick.push({ dir: 'out', v: o.balance, label: `Увесь борг ${uah(o.balance)}` });
@@ -2068,6 +2077,13 @@ ${kv([
   c.repair ? ['Ремонт', M(c.repair)] : null, c.other ? ['Інші витрати', M(c.other)] : null,
   ['ЗП водія', M(c.driverPay)], ['ЗП логіста', M(c.logistPay)], ['Разом', '<b>' + M(c.totalExpenses) + '</b>'],
 ])}
+
+<h2>Водію за рейс</h2>
+${kv([
+  ['ЗП водія', M(c.driverPay)], ['Добові', M(c.perDiem)],
+  c.driverAdvance ? ['Аванс (вже видали)', '− ' + M(c.driverAdvance)] : null,
+  [c.driverDue < -0.005 ? 'Водій винен' : 'Доплатити водію', '<b>' + M(Math.abs(c.driverDue)) + '</b>'],
+])}
 <p class="muted" style="margin-top:16px">Ставки рейсу: добові ${E(fmtInt.format(r.perDiem))} ₴/доба · СТО ${E(fmtInt.format(r.stoRate))} ₴/доба · податок ${E(pctTxt(r.taxRate))} · ЗП водія ${E(pctTxt(r.driverRate))} · логіст ${E(pctTxt(r.logistRate))} · компаньйон ${E(pctTxt(r.partnerRate))}${c.managed ? ' · ваша частка ' + E(pctTxt(c.mgmtShare)) : ''}.</p>`;
     printDocument(['Рейс', plate, t.startDate].filter(Boolean).join(' '), body);
   }
@@ -2164,6 +2180,25 @@ ${rows.length ? `<h2>Рейси</h2>${table([['Дати'], ['Авто'], ['Во�
     renderTripView();
     refreshIcons();
     openModal($('#viewModal'));
+  }
+
+  /** Скільки доплатити водію за рейс: ЗП + добові − аванс (перегляд рейсу і форма). */
+  function driverDueHtml(c) {
+    const total = c.driverPay + c.perDiem;
+    if (!(total > 0) && !c.driverAdvance) return '';
+    const r = (label, value, cls = '') => `<div class="flex items-baseline justify-between gap-3"><span class="text-slate-400">${label}</span><span class="num ${cls}">${value}</span></div>`;
+    const owes = c.driverDue < -0.005;
+    return `<div class="driver-due mt-3 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-sm">
+      <div class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-amber-200"><i data-lucide="user-round" class="h-3.5 w-3.5"></i>Водію за рейс</div>
+      ${r(`ЗП водія ${fmtL.format(c.rates.driverRate)}%`, uah2(c.driverPay), 'text-amber-300')}
+      ${r(`Добові ${fmtInt.format(c.rates.perDiem)} × ${c.days}`, uah2(c.perDiem), 'text-violet-300')}
+      ${c.driverAdvance ? r('Аванс (вже видали)', '− ' + uah2(c.driverAdvance), 'text-orange-300') : ''}
+      <div class="mt-1.5 flex items-baseline justify-between gap-3 border-t border-white/10 pt-1.5">
+        <span class="font-semibold text-white">${owes ? 'Водій винен вам' : 'Доплатити водію'}</span>
+        <span class="num text-lg font-extrabold ${owes ? 'text-loss' : 'text-white'}">${uah2(Math.abs(c.driverDue))}</span>
+      </div>
+      ${owes ? '<div class="mt-1 text-xs text-slate-400">Аванс більший за ЗП і добові — різниця піде в «Розрахунки → Водії».</div>' : ''}
+    </div>`;
   }
 
   /** Рядки розподілу прибутку для авто під управлінням (перегляд рейсу і форма). */
@@ -2320,7 +2355,7 @@ ${rows.length ? `<h2>Рейси</h2>${table([['Дати'], ['Авто'], ['Во�
              <div class="text-xs text-emerald-200/80">Ваш прибуток</div>
              <div class="num text-2xl font-extrabold ${profitClass(c.ownerProfit)}">${uah2(c.ownerProfit)}</div>
              <div class="text-xs text-slate-400">чистий бізнесу ${fmtDec.format(c.profitPerKm)} ₴ з кожного км</div>
-           </div>`)}
+           </div>` + driverDueHtml(c))}
       </div>`;
     const pb = payBlockHtml(t);
     if (pb) $('#viewBody .grid').insertAdjacentHTML('afterbegin', pb);
@@ -2370,7 +2405,7 @@ ${rows.length ? `<h2>Рейси</h2>${table([['Дати'], ['Авто'], ['Во�
   }
 
   const tripForm = $('#tripForm');
-  const FIELDS = ['driverId', 'carId', 'startDate', 'endDate', 'route', 'odoStart', 'odoEnd', 'fuelLiters', 'fuelPrice', 'fuelPriceActual', 'cash', 'bank', 'card', 'dispatch', 'repairExpenses', 'otherExpenses', 'note', 'perDiem', 'stoRate', 'taxRate', 'driverRate', 'partnerRate', 'logistRate', 'mgmtShare', 'customer', 'payDue'];
+  const FIELDS = ['driverId', 'carId', 'startDate', 'endDate', 'route', 'odoStart', 'odoEnd', 'fuelLiters', 'fuelPrice', 'fuelPriceActual', 'cash', 'bank', 'card', 'dispatch', 'repairExpenses', 'otherExpenses', 'driverAdvance', 'note', 'perDiem', 'stoRate', 'taxRate', 'driverRate', 'partnerRate', 'logistRate', 'mgmtShare', 'customer', 'payDue'];
   const TEXT_FIELDS = ['driverId', 'carId', 'startDate', 'endDate', 'route', 'note', 'customer', 'payDue'];
 
   /** Списки водіїв/авто у формі рейсу. Якщо в рейсі вказано вже видаленого — показуємо його окремо. */
@@ -2553,6 +2588,7 @@ ${rows.length ? `<h2>Рейси</h2>${table([['Дати'], ['Авто'], ['Во�
         tripForm.elements.odoEnd.value = '';
         tripForm.elements.fuelLiters.value = '';
         tripForm.elements.repairExpenses.value = '';
+        tripForm.elements.driverAdvance.value = '';
         for (const f of ['cash', 'bank', 'card', 'dispatch']) tripForm.elements[f].value = '';
         tripForm.elements.payDue.value = '';
       }
@@ -2623,6 +2659,7 @@ ${rows.length ? `<h2>Рейси</h2>${table([['Дати'], ['Авто'], ['Во�
          <div class="num text-2xl font-extrabold ${profitClass(c.ownerProfit)}">${uah2(c.ownerProfit)}</div>
          <div class="text-xs text-slate-400">чистий бізнесу ${fmtDec.format(c.profitPerKm)} ₴ з кожного км</div>
        </div>`,
+      driverDueHtml(c),
     ].join('');
   }
 
@@ -2727,9 +2764,11 @@ ${rows.length ? `<h2>Рейси</h2>${table([['Дати'], ['Авто'], ['Во�
     if (d.odoStart !== '' && d.odoEnd !== '' && d.odoEnd < d.odoStart) { errors.push('Кінцевий одометр менший за початковий.'); mark('odoEnd'); }
     if (d.managed && d.mgmtShare !== '' && d.mgmtShare > 100) { errors.push('Ваша частка не може бути більшою за 100%.'); mark('mgmtShare'); }
     if (d.managed && !d.ownerName) errors.push('У цього авто не вказано власника — додайте його в «Водії та авто».');
-    for (const f of ['fuelLiters', 'fuelPrice', 'fuelPriceActual', 'cash', 'bank', 'card', 'dispatch', 'repairExpenses', 'otherExpenses', 'perDiem', 'stoRate', 'taxRate', 'driverRate', 'partnerRate', 'logistRate', 'mgmtShare']) {
+    for (const f of ['fuelLiters', 'fuelPrice', 'fuelPriceActual', 'cash', 'bank', 'card', 'dispatch', 'repairExpenses', 'otherExpenses', 'driverAdvance', 'perDiem', 'stoRate', 'taxRate', 'driverRate', 'partnerRate', 'logistRate', 'mgmtShare']) {
       if (d[f] !== '' && d[f] < 0) { errors.push('Значення не можуть бути відʼємними.'); mark(f); break; }
     }
+    if (num(d.driverAdvance) > 1e9) { errors.push('Аванс завеликий — перевірте суму.'); mark('driverAdvance'); }
+    if (d.driverAdvance !== '' && num(d.driverAdvance) > 0 && !d.driverId) { errors.push('Аванс вказано, а водія не вибрано.'); mark('driverAdvance'); }
     if (num(d.dispatch) > num(d.cash) + num(d.bank) + num(d.card)) { errors.push('Диспетчерські більші за отриману суму.'); mark('dispatch'); }
     if (d.payDue && !/^\d{4}-\d{2}-\d{2}$/.test(d.payDue)) { errors.push('Невірна дата «Чекаємо оплату до».'); mark('payDue'); }
     const badPay = formPays.findIndex((p) => !(num(p.amount) > 0) || num(p.amount) > 1e9);
@@ -3167,6 +3206,8 @@ ${rows.length ? `<h2>Рейси</h2>${table([['Дати'], ['Авто'], ['Во�
     { h: 'Інші витрати', v: (t, c) => c.other, fmt: 'money', sum: true, w: 11 },
     { h: 'Прибуток авто', v: (t, c) => c.carProfit, fmt: 'money', sum: true, w: 13 },
     { h: 'ЗП водія', v: (t, c) => c.driverPay, fmt: 'money', sum: true, w: 12 },
+    { h: 'Аванс водію', v: (t, c) => c.driverAdvance, fmt: 'money', sum: true, w: 12 },
+    { h: 'Доплатити водію', v: (t, c) => c.driverDue, fmt: 'money', sum: true, w: 13 },
     { h: 'ЗП логіста', v: (t, c) => c.logistPay, fmt: 'money', sum: true, w: 12 },
     { h: 'Прибуток до розподілу (авто в управлінні)', v: (t, c) => c.pool, fmt: 'money', sum: true, w: 16 },
     { h: 'Ваша частка, %', v: (t, c) => (c.managed ? c.mgmtShare : 100), fmt: 'dec', w: 9 },
@@ -3328,6 +3369,11 @@ ${rows.length ? `<h2>Рейси</h2>${table([['Дати'], ['Авто'], ['Во�
       N(`ЗП водія ${pct(r.driverRate)}`, c.driverPay),
       N(`ЗП логіста ${pct(r.logistRate)}`, c.logistPay),
       N('Усього витрат', c.totalExpenses),
+      [],
+      H('Водію за рейс'),
+      N('ЗП + добові', c.driverPay + c.perDiem),
+      N('Аванс (вже видали)', c.driverAdvance),
+      N('Доплатити водію', c.driverDue),
       [],
       H('Прибуток'),
       N('Прибуток авто (база ЗП)', c.carProfit),
