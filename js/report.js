@@ -30,7 +30,8 @@
   const KINDS = [
     ['dispatch', /дисп|dispatch/gu],
     ['kassa', /кас+а|кас+и/gu],
-    ['total', /итого|ітого|разом|всього|всего|сумарно/gu],
+    // «19 000грн/общая» — загальна сума замовлення, а розбивка (карта/безнал) — у рядках нижче
+    ['total', /итого|ітого|разом|всього|всего|сумарно|(?<!\p{L})общ|(?<!\p{L})загальн|(?<!\p{L})загалом/gu],
     ['bank', /безнал|без\s*нал|б\s*\/\s*н|безгот|рахун|сч[её]т|iban|перерах|перечисл/gu],
     ['card', /карт|card/gu],
     ['cash', /(?<!\p{L})нал|(?<!\p{L})наліч|готів|готiв|готив|кеш|cash/gu],
@@ -155,12 +156,26 @@
     const res = {
       startDate: '', endDate: '', route: '', customer: '',
       cash: 0, bank: 0, card: 0, dispatch: 0,
-      orders: 0, payments: [], unknown: [], remainders: [], guessed: 0,
+      orders: 0, payments: [], unknown: [], remainders: [], guessed: 0, mismatches: [],
     };
     const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     let seenAmount = false;
     let orderNo = 0;
-    let order = { paid: 0, dispatch: 0 }; // поточне замовлення — щоб розпізнати залишок після диспетчерських
+    // поточне замовлення — щоб розпізнати залишок після диспетчерських і звірити «общую» суму з розбивкою
+    const newOrder = (no = 0) => ({ paid: 0, dispatch: 0, total: 0, totalNote: '', no });
+    let order = newOrder();
+    /** Замовлення закінчилось: «общая» без розбивки — рахуємо її саму; розбивка не сходиться — попереджаємо. */
+    const closeOrder = () => {
+      if (!order.total) return;
+      if (order.paid === 0) {
+        res.payments.push({ amount: order.total, method: 'bank', note: order.totalNote.slice(0, 120), order: order.no || null, guessed: true, received: false });
+        res.bank += order.total;
+        res.orders++;
+        res.guessed++;
+      } else if (Math.abs(order.paid - order.total) >= 0.01) {
+        res.mismatches.push({ order: order.no || null, total: order.total, paid: order.paid });
+      }
+    };
 
     for (const raw of lines) {
       const dates = lineDates(raw);
@@ -187,7 +202,7 @@
       }
 
       // Новий номер «5)» — нове замовлення
-      if (nm) { order = { paid: 0, dispatch: 0 }; orderNo = Number(nm[1] || nm[2]); }
+      if (nm) { closeOrder(); orderNo = Number(nm[1] || nm[2]); order = newOrder(orderNo); }
       seenAmount = true;
       let lineOk = true;
       let remainder = false;
@@ -195,7 +210,10 @@
         if (x.kind === 'dispatch') {
           res.dispatch += x.amount;
           order.dispatch += x.amount;
-        } else if (x.kind === 'kassa' || x.kind === 'total') {
+        } else if (x.kind === 'total') {
+          // загальна сума замовлення — не рахуємо, якщо далі є розбивка (див. closeOrder)
+          if (!order.paid) { order.total += x.amount; order.totalNote = x.note; }
+        } else if (x.kind === 'kassa') {
           // інформаційний рядок — не рахуємо
         } else if (x.kind === 'cash' || x.kind === 'bank' || x.kind === 'card' || x.kind === null) {
           // «4500 нал, -1500 дисп, 3000 карта» — 3000 це залишок після диспетчерських (як «касса»)
@@ -220,6 +238,7 @@
       if (remainder) res.remainders.push(raw);
       if (!lineOk) res.unknown.push(raw);
     }
+    closeOrder();
     res.customer = guessCustomer(lines);
     return res;
   }

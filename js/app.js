@@ -2681,6 +2681,7 @@ ${rows.length ? `<h2>Рейси</h2>${table([['Дати'], ['Авто'], ['Во�
     } else {
       notes.push('Не вдалося знайти суми. Рядки мають виглядати так: «12000грн / безнал», «7000грн / наличка», «-300грн / диспетчерских».');
     }
+    if (r.mismatches && r.mismatches.length) notes.push('⚠ Загальна сума не сходиться з розбивкою: ' + r.mismatches.map((x) => `${x.order ? '№' + x.order + ' — ' : ''}загальна ${uah(x.total)}, а по рядках ${uah(x.paid)}`).join('; ') + '. Порахував по рядках — перевірте.');
     if (r.remainders.length) notes.push('Залишок після диспетчерських (не рахується повторно): ' + r.remainders.map((l) => `«${escapeHtml(l)}»`).join(', '));
     if (r.unknown.length) notes.push('Не зрозумів, як оплачено (пропущено): ' + r.unknown.map((l) => `«${escapeHtml(l)}»`).join(', '));
 

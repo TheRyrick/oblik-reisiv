@@ -128,3 +128,68 @@ test('старі формати звіту працюють', () => {
   assert.equal(y.card, 0, '3000 — залишок після диспетчерських');
   assert.equal(R.parse('28.12–03.01.2027').startDate, '2026-12-28');
 });
+
+test('«общая» сума замовлення з розбивкою нижче — не рахується двічі', () => {
+  const r = R.parse(`Днепр-Славутич-Чернигов-Харьков-Нетишин-Ровно-Днепр
+
+1) 19 000грн/общая
+9000грн/карта
+10 000грн/безнал 
+
+2) 3000грн/наличка
+
+3) 10 000грн/безнал
+
+4) 9000грн/карта 
+
+5) 9000грн/безнал 
+
+6) 9500грн/карта
+
+7) 2500грн/наличка
+
+8) 3000грн/наличка
+
+9) 12 000грн/безнал
+
+10) 4000грн/наличка
+
+11) 5000грн/карта 
+
+12) 4000грн/карта
+
+13) 5000грн/наличка
+
+14) 9500грн/наличка
+
+15) 3000грн/наличка
+
+16) 6500грн/карта
+
+17) 1000грн/карта 
+
+18) 3000грн/безнал`);
+  assert.equal(r.cash + r.card + r.bank, 118000);
+  assert.equal(r.cash, 30000);
+  assert.equal(r.card, 44000);
+  assert.equal(r.bank, 44000);
+  assert.equal(r.payments.length, 19);
+  assert.equal(r.guessed, 0);
+  assert.deepEqual(r.mismatches, []);
+  assert.equal(r.payments[0].order, 1);
+  assert.equal(r.payments[1].order, 1);
+});
+
+test('«общая» без розбивки — рахується (з позначкою), розбивка не сходиться — попередження', () => {
+  const a = R.parse('1) 19 000грн/общая\n2) 3000грн/наличка');
+  assert.equal(a.bank, 19000);
+  assert.equal(a.cash, 3000);
+  assert.equal(a.guessed, 1);
+  assert.equal(a.payments[0].order, 1);
+  const b = R.parse('1) 19 000грн/общая\n9000грн/карта\n9000грн/безнал');
+  assert.equal(b.card + b.bank, 18000);
+  assert.deepEqual(b.mismatches, [{ order: 1, total: 19000, paid: 18000 }]);
+  const c = R.parse('1) 5000грн/наличка\n2) 4000грн/карта\nИтого: 9000грн');
+  assert.equal(c.cash + c.card, 9000, '«Итого» в кінці не додається');
+  assert.deepEqual(c.mismatches, []);
+});
