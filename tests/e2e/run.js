@@ -102,6 +102,20 @@ const near = (a, b) => Math.abs(a - b) < 0.02;
     check('нагадування: прострочена страховка і ТО', /Страховка: прострочено/.test(dash.reminders) && /ТО (через|прострочено)/.test(dash.reminders), dash.reminders);
     check('порівняння авто: 2 авто, таблиця видима', dash.carStatsVisible && dash.carRows.length === 2, dash.carRows);
     await shot('01-dashboard');
+    // Нові графіки, підсумки під графіком і карта маршрутів
+    const viz = await ev(`return {
+      line: window.Chart && Chart.getChart(document.querySelector('#monthlyChart'))?.config.type,
+      donut: window.Chart && Chart.getChart(document.querySelector('#structDonut'))?.config.type,
+      total: document.querySelector('#chartTotal').innerText,
+      legend: document.querySelectorAll('#structLegend .leg').length,
+      stats: [...document.querySelectorAll('#monthStats .ms-tile')].map((e) => e.innerText.replace(/\\s+/g, ' ')),
+      mapSvg: !!document.querySelector('#routeMap svg'), routes: document.querySelectorAll('#routeMap .rm-route').length,
+      cars: document.querySelectorAll('#routeMap .rm-car').length,
+      strip: [...document.querySelectorAll('#routesStrip .rcard')].map((e) => e.innerText.replace(/\\s+/g, ' ')),
+      scroll: document.documentElement.scrollWidth <= innerWidth + 1 };`);
+    check('графіки: плавна лінія прибутку і «бублик» з легендою', viz.line === 'line' && viz.donut === 'doughnut' && /₴/.test(viz.total) && viz.legend >= 4, viz);
+    check('під графіком: найкращий місяць, середнє, рейси', viz.stats.length === 3 && /Найкращий місяць/.test(viz.stats[0]) && /В середньому/.test(viz.stats[1]) && /Рейсів/.test(viz.stats[2]), viz.stats);
+    check('карта маршрутів: дуги, машини, список Київ → Львів', viz.mapSvg && viz.routes >= 1 && viz.cars >= 1 && viz.strip.some((t) => /Київ/.test(t) && /Львів/.test(t)) && viz.scroll, viz);
 
     // ТО зроблено → нагадування про ТО зникає
     await ev(`document.querySelector('[data-service-done="c1"]').click()`); await sleep(300);

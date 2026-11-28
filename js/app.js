@@ -270,7 +270,7 @@
     pay: '#199e70',     // зарплати
     partner: '#9085e9', // компаньйону
     carOwner: '#8c96a3', // власникам авто під управлінням (нейтральний — «не ваші гроші»)
-    owner: '#c98500',   // ваш прибуток
+    owner: '#efba18',   // ваш прибуток (жовтий, як розмітка)
     loss: '#ef6a5b',    // збиток (статус)
     surface: '#232931',
     muted: '#7a828b',
@@ -350,21 +350,21 @@
       { id: 'owner', key: 'owner', items: [] },
     ];
 
-    // Висока сегментована смужка: весь фрахт, порізаний на 4 частини
+    // «Бублик»: увесь фрахт, поділений на групи
     const parts = groups.filter((x) => g[x.id] > 0);
-    const whole = parts.reduce((a, x) => a + g[x.id], 0) || 1;
-    $('#structBar').innerHTML = parts.map((x) => {
-      const share = pct(g[x.id]);
-      const tip = `${GROUP_NAMES[x.id]}: ${uah(g[x.id])} (${fmtL.format(share)}% фрахту)`;
-      return `<div class="seg" data-w="${(g[x.id] / whole) * 100}" style="width:${(g[x.id] / whole) * 100}%;background:${VIZ[x.id]};color:${inkOn(VIZ[x.id])}" title="${tip}" aria-label="${tip}" tabindex="0"
-          ${x.key ? `data-kpi="${x.key}" role="button"` : 'role="img"'}><span>${fmtL.format(share)}%</span></div>`;
-    }).join('');
-    $('#structBar').setAttribute('aria-label', 'Куди йде фрахт: ' + parts.map((x) => `${GROUP_NAMES[x.id]} ${fmtL.format(pct(g[x.id]))}%`).join(', '));
+    $('#structSub').textContent = base > 0 ? `Увесь фрахт за період — ${uah(base)}` : 'Увесь фрахт за період';
+    $('#donutCenter').innerHTML = `<span>Фрахт</span><b class="num">${uah(base)}</b>`;
     $('#structLoss').innerHTML = g.owner < 0
       ? `<i data-lucide="alert-circle" class="h-4 w-4"></i><span>Збиток ${uah(-g.owner)}: витрати й зарплати перевищили фрахт</span>`
       : '';
     $('#structLoss').classList.toggle('hidden', g.owner >= 0);
-    $('#structLegend').innerHTML = groups.map((x) => `<span class="lg-item"><i class="lg-sw" style="background:${VIZ[x.id]}"></i>${GROUP_NAMES[x.id]}</span>`).join('');
+    $('#structLoss').classList.toggle('flex', g.owner < 0);
+    $('#structLegend').innerHTML = groups.map((x) => `
+      <div class="leg ${x.id === 'owner' ? 'is-me' : ''}" data-i="${parts.indexOf(x)}" ${x.key ? `data-kpi="${x.key}" role="button" tabindex="0" title="Як рахується"` : ''}>
+        <i style="background:${x.id === 'owner' && g.owner < 0 ? VIZ.loss : VIZ[x.id]}"></i><span>${GROUP_NAMES[x.id]}</span>
+        <b class="num ${g[x.id] < 0 ? 'text-loss' : ''}">${uah(g[x.id])}</b><em>${fmtL.format(pct(g[x.id]))}%</em>
+      </div>`).join('');
+    renderDonut(parts.map((x) => ({ label: GROUP_NAMES[x.id], v: g[x.id], c: VIZ[x.id] })));
 
     // Список по групах
     $('#structure').innerHTML = groups.map((x) => {
@@ -395,46 +395,50 @@
         <span class="flex items-center gap-2 text-slate-400"><i data-lucide="${p.icon}" class="h-4 w-4 text-slate-400"></i>${p.label}</span>
         <span class="num font-semibold text-white">${p.v < 0 ? '− ' + uah(-p.v) : uah(p.v)}</span>
       </div>`).join('');
-    requestAnimationFrame(fitSegLabels);
   }
 
-  /** Підпис усередині сегмента — лише якщо він повністю влазить. */
-  function fitSegLabels() {
-    // Ширину беремо «кінцеву» (data-w), бо смужки можуть ще рости в анімації
-    const barW = $('#structBar').clientWidth;
-    $$('#structBar .seg').forEach((seg) => {
-      const label = seg.firstElementChild;
-      if (!label) return;
-      const w = (parseFloat(seg.dataset.w) / 100) * barW;
-      label.style.visibility = !barW || label.scrollWidth + 16 > w ? 'hidden' : '';
+  /** Підказка графіків — один стиль на обидва. */
+  const chartTip = () => ({
+    backgroundColor: '#1b2027', borderColor: 'rgba(242,240,234,.16)', borderWidth: 1, padding: 12, cornerRadius: 10,
+    titleColor: '#9da3a9', bodyColor: '#f2f0ea', footerColor: '#9da3a9', titleFont: { weight: '600' }, bodyFont: { size: 14, weight: '700' }, footerFont: { weight: '500' }, displayColors: false,
+  });
+  const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let donut = null;
+  function renderDonut(parts) {
+    const canvas = $('#structDonut');
+    if (!window.Chart || !canvas) return;
+    const data = { labels: parts.map((p) => p.label), datasets: [{ data: parts.map((p) => p.v), backgroundColor: parts.map((p) => p.c), borderColor: VIZ.surface, borderWidth: 3, borderRadius: 4, hoverOffset: 6 }] };
+    if (donut) { donut.data = data; donut.update(); return; }
+    donut = new Chart(canvas, {
+      type: 'doughnut', data,
+      options: {
+        responsive: true, maintainAspectRatio: false, cutout: '72%', layout: { padding: 6 },
+        animation: reduceMotion() ? false : { duration: 600 },
+        plugins: { legend: { display: false }, tooltip: { ...chartTip(), callbacks: { label: (i) => ` ${i.label}: ${uah(i.raw)}` } } },
+        onHover: (e, els) => $$('#structLegend .leg').forEach((l) => l.classList.toggle('hi', !!els.length && +l.dataset.i === els[0].index)),
+      },
     });
   }
-  let fitTimer = 0;
-  window.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitSegLabels, 150); });
+  // Наведення на рядок легенди — підсвічуємо шматок «бублика»
+  document.addEventListener('mouseover', (e) => {
+    if (!donut || !e.target.closest) return;
+    const l = e.target.closest('#structLegend .leg');
+    const i = l ? +l.dataset.i : -1;
+    if (i >= 0) { donut.setActiveElements([{ datasetIndex: 0, index: i }]); donut.update('none'); }
+    else if (donut.getActiveElements().length && !e.target.closest('#structDonut')) { donut.setActiveElements([]); donut.update('none'); }
+  });
 
-  // ---------- Графік: куди пішов фрахт по місяцях ----------
-  // Підпис суми «ваш прибуток» над кожним стовпчиком
-  const capLabels = {
-    id: 'capLabels',
+  // ---------- Графік: ваш прибуток по місяцях (плавна лінія з заливкою) ----------
+  // Вертикальна пунктирна лінія під курсором
+  const crosshair = {
+    id: 'crosshair',
     afterDatasetsDraw(c) {
-      const meta = c.getDatasetMeta(0);
-      if (!meta.data.length) return;
-      const slot = c.chartArea.width / meta.data.length;
-      if (slot < 36) return;
-      const { ctx } = c;
-      const y = c.scales.y;
-      ctx.save();
-      ctx.font = '600 11px Onest, system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'bottom';
-      meta.data.forEach((bar, i) => {
-        const vals = c.data.datasets.map((d) => d.data[i] || 0);
-        const top = vals.reduce((a, v) => a + Math.max(0, v), 0);
-        const owner = vals[vals.length - 1]; // останній набір — «Ваш прибуток»
-        ctx.fillStyle = owner < 0 ? VIZ.loss : (c.$sel && !c.$sel[i] ? VIZ.muted : VIZ.text2);
-        ctx.fillText(shortMoney(owner), bar.x, y.getPixelForValue(top) - 6);
-      });
-      ctx.restore();
+      const a = c.tooltip && c.tooltip.getActiveElements();
+      if (!a || !a.length) return;
+      const x = a[0].element.x, { top, bottom } = c.chartArea, ctx = c.ctx;
+      ctx.save(); ctx.strokeStyle = 'rgba(242,240,234,.2)'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); ctx.restore();
     },
   };
 
@@ -447,49 +451,47 @@
     const { keys, sums, sel } = trend;
     empty.style.display = keys.length ? 'none' : 'grid';
     const G = sums.map(moneyGroups);
+    const profit = G.map((x) => Math.round(x.owner));
     const anySel = filter.year !== 'all' || filter.month !== 'all';
-    const dim = (hex, i) => (anySel && !sel[i] ? hex + '59' : hex); // невибрані місяці — блідіші
-
-    const ds = (id, extra = {}) => ({
-      id, label: GROUP_NAMES[id], data: G.map((x) => x[id]), stack: 'f',
-      backgroundColor: (ctx) => {
-        const v = ctx.raw;
-        return dim(id === 'owner' && v < 0 ? VIZ.loss : VIZ[id], ctx.dataIndex);
-      },
-      borderColor: VIZ.surface, borderSkipped: false, maxBarThickness: 24, categoryPercentage: .7, barPercentage: .9,
-      ...extra,
-    });
-    const data = {
-      labels: keys.map((k) => monthLabel(k)),
-      datasets: [
-        ds('trip', { borderWidth: 0, borderRadius: 0 }),
-        ds('pay', { borderWidth: { bottom: 2 }, borderRadius: 0 }),
-        ds('partner', { borderWidth: { bottom: 2 }, borderRadius: 0 }),
-        // Власникам авто — лише якщо в цих місяцях є рейси авто під управлінням
-        ...(G.some((x) => x.carOwner) ? [ds('carOwner', { borderWidth: { bottom: 2 }, borderRadius: 0 })] : []),
-        ds('owner', {
-          borderWidth: (ctx) => (ctx.raw < 0 ? { top: 2 } : { bottom: 2 }),
-          borderRadius: (ctx) => (ctx.raw < 0 ? { bottomLeft: 4, bottomRight: 4 } : { topLeft: 4, topRight: 4 }),
-        }),
-      ],
-    };
-
-    $('#chartLegendCarOwner').classList.toggle('hidden', !G.some((x) => x.carOwner));
+    const total = profit.reduce((a, v) => a + v, 0);
+    $('#chartTotal').innerHTML = keys.length
+      ? `<b class="num ${profitClass(total)}">${uah(total)}</b><span>за ${keys.length} ${plural(keys.length, 'місяць', 'місяці', 'місяців')}</span>`
+      : '';
     renderChartTable(keys, sums, G);
 
-    if (chart) { chart.$sel = sel; chart.$keys = keys; chart.$sums = sums; chart.data = data; chart.update(); return; }
+    // Точка — на вибраних місяцях; якщо нічого не вибрано — лише на останньому
+    const pointR = (ctx) => (anySel ? (sel[ctx.dataIndex] ? 5 : 0) : (ctx.dataIndex === profit.length - 1 || profit.length === 1 ? 4 : 0));
+    const data = {
+      labels: keys.map((k) => monthLabel(k)),
+      datasets: [{
+        label: 'Ваш прибуток', data: profit, borderColor: VIZ.owner, borderWidth: 2.5, cubicInterpolationMode: 'monotone', fill: true,
+        backgroundColor: (ctx) => {
+          const a = ctx.chart.chartArea;
+          if (!a) return 'transparent';
+          const gr = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
+          gr.addColorStop(0, 'rgba(239,186,24,.30)'); gr.addColorStop(1, 'rgba(239,186,24,0)');
+          return gr;
+        },
+        segment: { borderColor: (c) => (c.p0.parsed.y < 0 || c.p1.parsed.y < 0 ? VIZ.loss : undefined) },
+        pointRadius: pointR, pointBackgroundColor: (c) => (c.raw < 0 ? VIZ.loss : VIZ.owner), pointBorderColor: VIZ.surface, pointBorderWidth: 2,
+        pointHoverRadius: 6, pointHitRadius: 24, pointHoverBackgroundColor: VIZ.owner, pointHoverBorderColor: VIZ.surface, pointHoverBorderWidth: 3,
+      }],
+    };
+
+    if (chart) { chart.$keys = keys; chart.$sums = sums; chart.data = data; chart.update(); return; }
 
     Chart.defaults.color = VIZ.muted;
     Chart.defaults.font.family = 'Onest, system-ui, sans-serif';
     chart = new Chart(canvas, {
-      type: 'bar',
+      type: 'line',
       data,
-      plugins: [capLabels],
+      plugins: [crosshair],
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        layout: { padding: { top: 22 } },
+        layout: { padding: { top: 8, right: 6 } },
         interaction: { mode: 'index', intersect: false },
+        animation: reduceMotion() ? false : { duration: 700, easing: 'easeOutCubic' },
         onClick: (evt, els, c) => {
           const hit = c.getElementsAtEventForMode(evt, 'index', { intersect: false }, false)[0];
           if (!hit) return;
@@ -502,30 +504,25 @@
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: '#2a313a', borderColor: 'rgba(242,240,234,.14)', borderWidth: 1, padding: 12,
-            titleColor: '#f2f0ea', bodyColor: '#dcdbd5', footerColor: '#f2f0ea',
-            titleFont: { weight: '600' }, footerFont: { weight: '600' }, boxPadding: 4, usePointStyle: true,
-            itemSort: (a, b) => b.datasetIndex - a.datasetIndex,
+            ...chartTip(),
             callbacks: {
               title: (items) => monthLabel(chart.$keys[items[0].dataIndex], true),
-              label: (ctx) => ` ${ctx.dataset.label}: ${uah(ctx.parsed.y)}`,
-              labelColor: (ctx) => { const col = ctx.raw < 0 && ctx.dataset.id === 'owner' ? VIZ.loss : VIZ[ctx.dataset.id]; return { borderColor: col, backgroundColor: col }; },
+              label: (ctx) => 'Ваш прибуток: ' + uah(ctx.parsed.y),
               footer: (items) => `Фрахт: ${uah(chart.$sums[items[0].dataIndex].freight)}\nНатисніть, щоб вибрати місяць`,
             },
           },
         },
         scales: {
-          x: { stacked: true, grid: { display: false }, border: { display: false }, ticks: { color: VIZ.muted, maxRotation: 0, autoSkipPadding: 6 } },
+          x: { grid: { display: false }, border: { display: false }, ticks: { color: VIZ.muted, maxRotation: 0, autoSkipPadding: 8, font: { size: 12 } } },
           y: {
-            stacked: true,
-            grid: { color: 'rgba(242,240,234,.07)', lineWidth: 1 }, border: { display: false },
-            ticks: { color: VIZ.muted, maxTicksLimit: 6, callback: (v) => (Math.abs(v) >= 1000 ? fmtL.format(v / 1000) + 'к' : v) },
+            beginAtZero: true,
+            grid: { color: 'rgba(242,240,234,.06)' }, border: { display: false },
+            ticks: { color: VIZ.muted, maxTicksLimit: 5, font: { size: 12 }, callback: (v) => (Math.abs(v) >= 1000 ? fmtL.format(v / 1000) + 'к' : v) },
           },
         },
       },
     });
-    chart.$sel = sel; chart.$keys = keys; chart.$sums = sums;
-    chart.update('none');
+    chart.$keys = keys; chart.$sums = sums;
   }
 
   /** Таблиця — те саме, що й графік, для точних цифр. */
@@ -692,6 +689,113 @@
            <button class="text-indigo-300 underline" data-action="add">додати рейс</button></div>`;
   }
 
+  // ---------- Карта маршрутів і смуга «Маршрути» (js/routemap.js, js/ua-geo.js) ----------
+  function routeStops(t) {
+    const r = String(t.route || '').trim();
+    if (!r) return [];
+    if (window.RouteMap) return RouteMap.parseRoute(r);
+    return r.split(/\s*(?:→|->|—|–|\s-\s|\/)\s*/).map((x) => x.trim()).filter(Boolean);
+  }
+  /** Рейси за період, згруповані за маршрутом (від найбільшого фрахту). */
+  function routeGroups(list) {
+    const map = new Map();
+    for (const t of list) {
+      const stops = routeStops(t);
+      if (stops.length < 2) continue;
+      const key = stops.join(' → ');
+      const c = calcTrip(t, settings);
+      const g = map.get(key) || { key, stops, trips: 0, freight: 0, km: 0, net: 0, owner: 0 };
+      g.trips++; g.freight += c.freight; g.km += c.km; g.net += c.netProfit; g.owner += c.ownerProfit;
+      map.set(key, g);
+    }
+    return [...map.values()].sort((a, b) => b.freight - a.freight);
+  }
+  /** Де кожне авто зараз: у рейсі (їде до кінцевого міста) або там, де закінчило останній рейс. */
+  function carPositions() {
+    const d = today();
+    const out = [];
+    for (const c of cars) {
+      if (filter.car !== 'all' && c.id !== filter.car) continue;
+      const own = trips.filter((t) => t.carId === c.id && t.startDate).sort((a, b) => (b.endDate || b.startDate).localeCompare(a.endDate || a.startDate));
+      const cur = own.find((t) => t.startDate <= d && (t.endDate || t.startDate) >= d);
+      const last = cur || own.find((t) => (t.endDate || t.startDate) <= d);
+      if (!last) continue;
+      const stops = routeStops(last);
+      const city = stops[stops.length - 1];
+      if (!city) continue;
+      const repair = blocks.some((b) => b.carId === c.id && b.from <= d && b.to >= d);
+      const note = cur ? `у рейсі → ${city}` : repair ? 'на ремонті' : `вільна · з ${fmtDate(last.endDate || last.startDate).slice(0, 5)}`;
+      out.push({ plate: c.plate || '—', city, note, busy: !!cur });
+    }
+    return out;
+  }
+  /** Місто бази — найчастіший початок маршруту. */
+  function baseCity() {
+    const n = new Map();
+    for (const t of trips) { const s0 = routeStops(t)[0]; if (s0) n.set(s0, (n.get(s0) || 0) + 1); }
+    let best = '', max = 0;
+    n.forEach((v, k) => { if (v > max) { max = v; best = k; } });
+    return best;
+  }
+  function renderRouteMap(list) {
+    const el = $('#routeMap');
+    if (!el) return;
+    if (!window.RouteMap) { el.classList.add('is-off'); return; }
+    const phone = window.matchMedia('(max-width: 900px)').matches;
+    const pad = phone ? { top: 20, right: 16, bottom: 28, left: 16 } : { top: 36, right: 36, bottom: 36, left: 36 };
+    const res = RouteMap.render(el, {
+      routes: routeGroups(list).map((g) => ({ stops: g.stops, trips: g.trips, freight: g.freight, profit: g.net })),
+      cars: carPositions(),
+      base: baseCity(),
+    }, { pad });
+    const miss = (res && res.unknown) || [];
+    const note = $('#routesUnknown');
+    if (note) { note.textContent = miss.length ? `Не знайшли на карті: ${miss.slice(0, 6).join(', ')}${miss.length > 6 ? '…' : ''}. Перевірте назву міста в маршруті.` : ''; note.classList.toggle('hidden', !miss.length); }
+  }
+  /** Невелика дуга маршруту для карток і списків. */
+  const miniArc = (w = 46, dim = false) => `<svg class="mini-arc" width="${w}" height="14" viewBox="0 0 ${w} 14" aria-hidden="true"><path d="M2 12 Q${w / 2} -6 ${w - 2} 12" fill="none" stroke="${dim ? '#5b636d' : '#efba18'}" stroke-width="2.5" stroke-linecap="round"/><circle cx="2" cy="12" r="2.5" fill="#f2f0ea"/><circle cx="${w - 2}" cy="12" r="2.5" fill="#f2f0ea"/></svg>`;
+  function renderRoutes(list) {
+    const G = routeGroups(list);
+    $('#routesSection').classList.toggle('hidden', !G.length);
+    if (!G.length) { $('#routesStrip').innerHTML = ''; return; }
+    const top = G.slice(0, 3);
+    const bestKey = G.slice().sort((a, b) => (b.km ? b.net / b.km : 0) - (a.km ? a.net / a.km : 0))[0].key;
+    $('#routesStrip').innerHTML = top.map((g, i) => `
+      <article class="rcard ${i === 0 ? 'is-top' : ''}">
+        <div class="rpath">${escapeHtml(g.stops[0])}${miniArc(g.stops.length > 2 ? 30 : 40)}${g.stops.length > 2 ? `<span class="rvia">через ${g.stops.length - 2}</span>` : ''}${escapeHtml(g.stops[g.stops.length - 1])}</div>
+        ${g.key === bestKey && G.length > 1 ? '<span class="rbadge">найвигідніший за 1 км</span>' : ''}
+        <div class="rmeta">
+          <div><small>Рейсів</small><b class="num">${g.trips}</b></div>
+          <div><small>Фрахт</small><b class="num">${uah(g.freight)}</b></div>
+          <div><small>За 1 км</small><b class="num">${g.km ? fmtDec.format(g.freight / g.km) + ' ₴' : '—'}</b></div>
+          <div><small>Чистий прибуток</small><b class="num ${g.net < 0 ? 'text-loss' : 'is-acc'}">${uah(g.net)}</b></div>
+        </div>
+      </article>`).join('') + (G.length > 3 ? `<p class="rmore">Ще ${G.length - 3} ${plural(G.length - 3, 'маршрут', 'маршрути', 'маршрутів')} — в «Аналітиці»</p>` : '')
+      + '<p id="routesUnknown" class="routes-unknown hidden"></p>';
+  }
+
+  // ---------- Підсумки під графіком: ті самі місяці, що й на графіку ----------
+  function renderMonthStats() {
+    const box = $('#monthStats');
+    if (!box) return;
+    const { keys, sums } = monthTrend();
+    if (!keys.length) { box.innerHTML = ''; return; }
+    const prof = sums.map((x) => moneyGroups(x).owner);
+    let bi = 0; prof.forEach((v, i) => { if (v > prof[bi]) bi = i; });
+    const avg = prof.reduce((a, v) => a + v, 0) / prof.length;
+    const count = sums.reduce((a, x) => a + x.count, 0);
+    const freight = sums.reduce((a, x) => a + x.freight, 0);
+    const tile = (icon, label, value, sub, cls = '') => `
+      <div class="ms-tile">
+        <div class="ms-label"><i data-lucide="${icon}" class="h-4 w-4"></i>${label}</div>
+        <div class="ms-value num ${cls}">${value}</div>
+        <div class="ms-sub">${sub}</div>
+      </div>`;
+    box.innerHTML = tile('trophy', 'Найкращий місяць', uah(prof[bi]), monthLabel(keys[bi], true), profitClass(prof[bi]))
+      + tile('scale', 'В середньому за місяць', uah(avg), `ваш прибуток за ${keys.length} ${plural(keys.length, 'місяць', 'місяці', 'місяців')}`, profitClass(avg))
+      + tile('truck', 'Рейсів', fmtInt.format(count), `фрахт ${uah(freight)}`);
+  }
+
   // ---------- Порожні екрани ----------
   /** Перший вхід: три кроки до першого рейсу. */
   function welcomeHtml() {
@@ -761,6 +865,9 @@
     renderKpis(s);
     renderStructure(s);
     renderChart(list);
+    renderMonthStats();
+    renderRoutes(list);
+    renderRouteMap(list);
     renderRecent(list);
     renderTrips(list, s);
     renderSettle();
@@ -1073,7 +1180,7 @@
     $$('[data-tab]').forEach((el) => el.classList.toggle('active', el.dataset.tab === v));
     $('#viewTitle').textContent = VIEW_TITLES[v];
     document.title = DOC_TITLES[v] + ' — вантажні перевезення';
-    if (v === 'dashboard') setTimeout(() => { if (chart) chart.resize(); fitSegLabels(); }, 0);
+    if (v === 'dashboard') setTimeout(() => { if (chart) chart.resize(); if (donut) donut.resize(); renderRouteMap(filteredTrips()); }, 0);
     window.scrollTo(0, 0);
   }
   window.addEventListener('hashchange', applyView);
@@ -3763,7 +3870,7 @@ ${rows.length ? `<h2>Рейси</h2>${table([['Дати'], ['Авто'], ['Во�
     btn.querySelector('span').textContent = table ? 'Графік' : 'Таблиця';
     btn.querySelector('i, .ic').outerHTML = `<i data-lucide="${table ? 'bar-chart-3' : 'list'}" class="h-4 w-4"></i>`;
     $('#chartBox').classList.toggle('hidden', table);
-    $('#chartLegend').classList.toggle('hidden', table);
+    $('#chartTotal').classList.toggle('hidden', table);
     $('#chartTable').classList.toggle('hidden', !table);
     refreshIcons();
   });

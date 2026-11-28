@@ -175,41 +175,52 @@
 
     <!-- Графік + структура -->
     <section class="grid gap-4 lg:grid-cols-3">
-      <div class="card flex flex-col lg:col-span-2">
-        <div class="mb-3 flex items-start justify-between gap-3">
+      <div class="flex flex-col gap-4 self-start lg:col-span-2">
+      <div class="card flex flex-col">
+        <div class="flex items-start justify-between gap-3">
           <div>
-            <h2 class="card-title">Куди пішов фрахт по місяцях</h2>
-            <p class="text-xs text-slate-400">Висота стовпчика — фрахт місяця. Цифра зверху — ваш прибуток. Натисніть на місяць, щоб вибрати його.</p>
+            <h2 class="card-title">Ваш прибуток по місяцях</h2>
+            <p class="text-xs text-slate-400">Наведіть на точку, щоб побачити суму. Натисніть — щоб вибрати місяць.</p>
           </div>
           <button type="button" id="chartViewBtn" class="btn-ghost shrink-0 !min-h-0 !px-3 !py-1.5 text-xs" aria-pressed="false">
             <i data-lucide="list" class="h-4 w-4"></i><span>Таблиця</span>
           </button>
         </div>
-        <div id="chartLegend" class="chart-legend mb-3">
-          <span class="lg-item"><i class="lg-sw" style="background:#3987e5"></i>Витрати на рейс</span>
-          <span class="lg-item"><i class="lg-sw" style="background:#199e70"></i>Зарплати</span>
-          <span class="lg-item"><i class="lg-sw" style="background:#9085e9"></i>Компаньйону</span>
-          <span id="chartLegendCarOwner" class="lg-item hidden"><i class="lg-sw" style="background:#8c96a3"></i>Власникам авто</span>
-          <span class="lg-item"><i class="lg-sw" style="background:#c98500"></i>Ваш прибуток</span>
-        </div>
-        <div id="chartBox" class="chart-box relative h-72 lg:h-auto lg:min-h-[18rem] lg:flex-1">
-          <canvas id="monthlyChart" role="img" aria-label="Стовпчиковий графік: фрахт по місяцях, розбитий на витрати на рейс, зарплати, частку компаньйона і ваш прибуток. Точні цифри — у таблиці."></canvas>
+        <div id="chartTotal" class="chart-total"></div>
+        <div id="chartBox" class="chart-box relative mt-3 h-72 lg:h-[26rem]">
+          <canvas id="monthlyChart" role="img" aria-label="Графік: ваш прибуток по місяцях. Точні цифри — у таблиці."></canvas>
           <div id="chartEmpty" class="absolute inset-0 hidden place-items-center text-sm text-slate-500">Немає даних для графіка</div>
         </div>
         <div id="chartTable" class="hidden max-h-[32rem] overflow-auto"></div>
+      </div>
+      <!-- Підсумки за ті самі місяці, що й на графіку (малює app.js) -->
+      <div id="monthStats" class="month-stats"></div>
+      <!-- Маршрути за період: карта + список (js/routemap.js, js/ua-geo.js) -->
+      <section id="routesSection" class="card hidden">
+        <div class="mb-4 flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 class="card-title">Маршрути</h2>
+            <p class="text-xs text-slate-400">Куди їздили за період, скільки це принесло і де машини зараз.</p>
+          </div>
+          <a href="#analytics" class="btn-ghost !min-h-0 !px-3 !py-1.5 text-xs"><span>Уся аналітика</span><i data-lucide="arrow-right" class="h-4 w-4"></i></a>
+        </div>
+        <div class="routes-wrap">
+          <div id="routeMap" class="route-map" role="img" aria-label="Карта маршрутів за вибраний період"></div>
+          <div id="routesStrip" class="routes-list"></div>
+        </div>
+      </section>
       </div>
 
       <div class="card">
         <div class="mb-4 flex items-center justify-between">
           <div>
             <h2 class="card-title">Куди йдуть гроші</h2>
-            <p class="text-xs text-slate-400">Уся смужка — це фрахт за період</p>
+            <p id="structSub" class="text-xs text-slate-400">Увесь фрахт за період</p>
           </div>
-          <i data-lucide="pie-chart" class="h-5 w-5 text-slate-500"></i>
         </div>
-        <div id="structBar" class="seg-bar" role="group"></div>
+        <div class="donut"><canvas id="structDonut" role="img" aria-label="Куди йде фрахт"></canvas><div id="donutCenter" class="donut-center"></div></div>
         <p id="structLoss" class="mt-2 hidden items-center gap-1.5 text-xs text-loss"></p>
-        <div id="structLegend" class="chart-legend mt-2.5"></div>
+        <div id="structLegend" class="donut-legend mt-4"></div>
         <div id="structure" class="mt-5 space-y-4"></div>
         <div class="mt-5 border-t border-white/5 pt-4">
           <div class="mb-2 text-sm font-medium text-slate-400">Оплата фрахту</div>
