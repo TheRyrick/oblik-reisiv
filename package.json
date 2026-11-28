@@ -7,7 +7,8 @@
     "css": "tailwindcss -c tailwind.config.js -i css/tailwind.src.css -o css/tailwind.css --minify",
     "test": "node --test tests/calc.test.js tests/report.test.js",
     "e2e": "node tests/e2e/run.js",
-    "build": "npm run css && sh tools/build.sh"
+    "build": "npm run css && npm run sto:build && sh tools/build.sh",
+    "sto:build": "npm --prefix sto-app ci --no-audit --no-fund && npm --prefix sto-app test && npm --prefix sto-app run build"
   },
   "devDependencies": {
     "tailwindcss": "^3.4.17"

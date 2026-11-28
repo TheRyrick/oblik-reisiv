@@ -2,7 +2,12 @@
   publish = "build"
   # 1) автотести розрахунків — якщо хоч один падає, сайт НЕ оновлюється (лишається попередня версія);
   # 2) збирає стилі Tailwind, генерує js/env.js зі змінних SUPABASE_URL і SUPABASE_ANON_KEY і складає сайт у build/
+  # 3) СТО (sto-app, React): ставить залежності, проганяє свої тести і збирається в build/sto
   command = "npm test && npm run build"
+
+# Vite 8 (СТО) потребує сучасного Node
+[build.environment]
+  NODE_VERSION = "22"
 
 [[headers]]
   for = "/*"
@@ -27,3 +32,15 @@
   for = "/media/*"
   [headers.values]
     Cache-Control = "public, max-age=604800"
+
+# СТО: файли збірки мають хеш у назві — браузер може тримати їх у кеші довго
+[[headers]]
+  for = "/sto/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# СТО (React): будь-яка адреса /sto/... віддає програму (маршрути — всередині неї)
+[[redirects]]
+  from = "/sto/*"
+  to = "/sto/index.html"
+  status = 200
